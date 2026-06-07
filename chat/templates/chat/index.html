@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+{% load static %}
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>WAVE — Chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+/* ── Variables ────────────────────────────────────────────────────────── */
+:root {
+  --cream:   #f5f0e8;
+  --warm:    #ede6d8;
+  --paper:   #faf7f2;
+  --ink:     #1a1612;
+  --rust:    #c45c3a;
+  --gold:    #c99a2e;
+  --slate:   #4a5568;
+  --border:  #d6cfc3;
+  --sys:     #7b8fa1;
+  --bubble-me:   #1a1612;
+  --bubble-them: #ffffff;
+  --mono: 'DM Mono', monospace;
+  --serif: 'Playfair Display', serif;
+}
+
+*,*::before,*::after { box-sizing: border-box; margin: 0; padding: 0; }
+html,body { height: 100%; background: var(--cream); color: var(--ink); font-family: var(--mono); font-size: 13px; overflow: hidden; }
+
+/* subtle paper texture */
+body::after {
+  content:''; position:fixed; inset:0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events:none; z-index:998;
+}
+
+/* ── Login ────────────────────────────────────────────────────────────── */
+#login-screen {
+  position:fixed; inset:0; display:flex;
+  align-items:center; justify-content:center;
+  background: var(--cream); z-index:100;
+  transition: opacity .4s ease, transform .4s ease;
+}
+#login-screen.out { opacity:0; transform:translateY(-16px); pointer-events:none; }
+
+.login-card {
+  width: 420px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  padding: 52px 48px 44px;
+  position: relative;
+  box-shadow: 0 8px 48px rgba(0,0,0,.08);
+}
+.login-card::before {
+  content:'';
+  position:absolute; top:0; left:0; right:0; height:3px;
+  background: linear-gradient(90deg, var(--rust), var(--gold));
+}
+
+.l-eyebrow {
+  font-size: 9px; letter-spacing: 4px; text-transform: uppercase;
+  color: var(--rust); margin-bottom: 10px;
+}
+.l-title {
+  font-family: var(--serif); font-size: 48px; font-weight: 900;
+  line-height: .95; color: var(--ink); margin-bottom: 6px;
+}
+.l-title span { color: var(--rust); }
+.l-sub {
+  font-size: 11px; color: var(--slate); margin-bottom: 40px; line-height: 1.6;
+}
+
+.l-label { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--slate); margin-bottom: 8px; }
+.l-input {
+  width: 100%; background: var(--cream); border: 1px solid var(--border);
+  color: var(--ink); font-family: var(--mono); font-size: 14px;
+  padding: 13px 16px; outline: none; transition: border-color .2s;
+}
+.l-input:focus { border-color: var(--rust); }
+.l-input::placeholder { color: var(--border); }
+
+.l-btn {
+  width: 100%; margin-top: 16px;
+  background: var(--ink); border: none;
+  color: var(--cream); font-family: var(--mono);
+  font-size: 10px; letter-spacing: 3px; text-transform: uppercase;
+  padding: 15px; cursor: pointer; transition: background .2s;
+}
+.l-btn:hover { background: var(--rust); }
+.l-err { margin-top: 10px; font-size: 11px; color: var(--rust); min-height: 16px; }
+
+/* ── App shell ────────────────────────────────────────────────────────── */
+#app { display:none; height:100vh; }
+#app.on {
+  display: grid;
+  grid-template-rows: 56px 1fr 72px;
+  grid-template-columns: 220px 1fr;
+  grid-template-areas:
+    "header  header"
+    "sidebar messages"
+    "sidebar composer";
+}
+
+/* ── Header ───────────────────────────────────────────────────────────── */
+.hdr {
+  grid-area: header;
+  background: var(--ink);
+  display: flex; align-items: center;
+  padding: 0 24px; gap: 16px;
+}
+.hdr-title { font-family: var(--serif); font-size: 26px; color: var(--cream); letter-spacing: 1px; }
+.hdr-title em { color: var(--rust); font-style: normal; }
+.hdr-gap { flex: 1; }
+.hdr-me { font-size: 11px; color: #888; }
+.hdr-me strong { color: var(--gold); font-weight: 500; }
+.live-pill {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+  color: #888; padding: 6px 12px; border: 1px solid #333;
+}
+.live-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #4ade80; box-shadow: 0 0 6px #4ade80;
+  animation: blink 2s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+/* ── Sidebar ──────────────────────────────────────────────────────────── */
+.sidebar {
+  grid-area: sidebar;
+  background: var(--warm);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.sidebar-hd {
+  padding: 20px 18px 12px;
+  font-size: 9px; letter-spacing: 3px; text-transform: uppercase;
+  color: var(--slate); border-bottom: 1px solid var(--border);
+}
+.sidebar-body { flex: 1; overflow-y: auto; padding: 16px 18px; }
+
+.api-card {
+  background: var(--paper); border: 1px solid var(--border);
+  padding: 14px; margin-bottom: 16px;
+}
+.api-card-title { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--rust); margin-bottom: 8px; }
+.api-endpoint { font-size: 10px; color: var(--slate); margin-bottom: 4px; word-break: break-all; }
+.api-endpoint code { color: var(--ink); }
+
+.user-sect-title { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--slate); margin-bottom: 10px; }
+.user-list { list-style: none; }
+.user-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 0; font-size: 12px;
+  animation: slideIn .25s ease;
+}
+@keyframes slideIn { from{opacity:0;transform:translateX(-8px)} to{opacity:1;transform:none} }
+.u-dot { width:7px; height:7px; border-radius:50%; background:var(--rust); flex-shrink:0; }
+.u-name { color: var(--ink); }
+.u-name.me { color: var(--rust); font-weight: 500; }
+
+/* ── Messages ─────────────────────────────────────────────────────────── */
+.messages {
+  grid-area: messages;
+  overflow-y: auto; padding: 24px 28px;
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--paper);
+  scroll-behavior: smooth;
+}
+.messages::-webkit-scrollbar { width: 4px; }
+.messages::-webkit-scrollbar-thumb { background: var(--border); }
+
+.msg-sys {
+  text-align: center; font-size: 10px;
+  letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--sys); padding: 8px 0;
+  animation: fadeUp .3s ease;
+}
+
+.msg-row {
+  display: flex; flex-direction: column;
+  max-width: 68%;
+  animation: fadeUp .25s ease;
+}
+@keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+.msg-row.me  { align-self: flex-end; align-items: flex-end; }
+.msg-row.them { align-self: flex-start; align-items: flex-start; }
+
+.msg-meta {
+  font-size: 10px; color: var(--slate);
+  margin-bottom: 5px; letter-spacing: .3px;
+}
+.msg-meta .who { font-weight: 500; }
+.msg-row.them .who { color: var(--rust); }
+.msg-row.me   .who { color: var(--gold); }
+
+.bubble {
+  padding: 12px 16px; line-height: 1.55;
+  font-size: 13px; word-break: break-word;
+  position: relative;
+}
+.msg-row.them .bubble {
+  background: var(--bubble-them);
+  border: 1px solid var(--border);
+  border-radius: 2px 12px 12px 12px;
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(0,0,0,.05);
+}
+.msg-row.me .bubble {
+  background: var(--bubble-me);
+  border-radius: 12px 2px 12px 12px;
+  color: var(--cream);
+}
+
+/* ── Composer ─────────────────────────────────────────────────────────── */
+.composer {
+  grid-area: composer;
+  background: var(--cream);
+  border-top: 1px solid var(--border);
+  display: flex; align-items: center;
+  padding: 0 20px; gap: 14px;
+}
+.c-input {
+  flex: 1; background: var(--paper);
+  border: 1px solid var(--border); outline: none;
+  color: var(--ink); font-family: var(--mono); font-size: 13px;
+  padding: 13px 16px; transition: border-color .2s;
+}
+.c-input:focus { border-color: var(--rust); }
+.c-input::placeholder { color: var(--border); }
+.c-input:disabled { opacity: .45; }
+.c-btn {
+  background: var(--rust); border: none;
+  color: #fff; font-family: var(--mono);
+  font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+  padding: 13px 22px; cursor: pointer; flex-shrink: 0;
+  transition: background .15s, transform .1s;
+}
+.c-btn:hover { background: var(--ink); }
+.c-btn:active { transform: scale(.97); }
+.c-btn:disabled { background: var(--border); cursor: not-allowed; }
+
+/* ── Disconnected bar ─────────────────────────────────────────────────── */
+#disco {
+  display:none; position:fixed; bottom:80px; left:50%;
+  transform:translateX(-50%);
+  background:var(--rust); color:#fff;
+  font-size:10px; letter-spacing:2px; text-transform:uppercase;
+  padding:10px 24px; z-index:200; box-shadow:0 4px 24px rgba(0,0,0,.2);
+}
+#disco.show { display:block; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN ─────────────────────────────────────────────────────────────────── -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="l-eyebrow">Django · REST · WebSockets</div>
+    <div class="l-title">WA<span>VE</span></div>
+    <div class="l-sub">A full-stack Python chat — Django backend,<br>DRF REST API, Channels real-time messaging.</div>
+
+    <div class="l-label">Username</div>
+    <input id="usr" class="l-input" type="text" placeholder="your name…" maxlength="20" autocomplete="off"/>
+    <button id="join-btn" class="l-btn">JOIN CHANNEL</button>
+    <div id="l-err" class="l-err"></div>
+  </div>
+</div>
+
+<!-- APP ───────────────────────────────────────────────────────────────────── -->
+<div id="app">
+  <header class="hdr">
+    <div class="hdr-title">WA<em>VE</em></div>
+    <div class="hdr-gap"></div>
+    <div class="hdr-me">signed in as <strong id="hdr-user"></strong></div>
+    <div class="live-pill"><div class="live-dot" id="live-dot"></div><span id="live-txt">LIVE</span></div>
+  </header>
+
+  <aside class="sidebar">
+    <div class="sidebar-hd">Dashboard</div>
+    <div class="sidebar-body">
+      <!-- REST API info card -->
+      <div class="api-card">
+        <div class="api-card-title">REST API Endpoints</div>
+        <div class="api-endpoint">GET &nbsp;<code>/api/messages/</code></div>
+        <div class="api-endpoint">POST <code>/api/messages/</code></div>
+        <div class="api-endpoint">GET &nbsp;<code>/api/online/</code></div>
+      </div>
+      <!-- Online users -->
+      <div class="user-sect-title">● Online now</div>
+      <ul class="user-list" id="user-list"></ul>
+    </div>
+  </aside>
+
+  <section class="messages" id="messages"></section>
+
+  <footer class="composer">
+    <input id="msg-in" class="c-input" type="text" placeholder="write a message…" maxlength="500" autocomplete="off" disabled/>
+    <button id="send-btn" class="c-btn" disabled>SEND</button>
+  </footer>
+</div>
+
+<div id="disco">⚠ Connection lost — reconnecting…</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────
+let ws = null, me = '';
+
+// ── DOM ───────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const loginScreen = $('login-screen');
+const app         = $('app');
+const usrInput    = $('usr');
+const joinBtn     = $('join-btn');
+const lErr        = $('l-err');
+const hdrUser     = $('hdr-user');
+const liveDot     = $('live-dot');
+const liveTxt     = $('live-txt');
+const userList    = $('user-list');
+const msgBox      = $('messages');
+const msgIn       = $('msg-in');
+const sendBtn     = $('send-btn');
+const disco       = $('disco');
+
+// ── Login ─────────────────────────────────────────────────────────────────
+usrInput.addEventListener('keydown', e => { if(e.key==='Enter') joinBtn.click(); });
+joinBtn.addEventListener('click', () => {
+  const name = usrInput.value.trim();
+  if (!name)                         { lErr.textContent='Name cannot be empty.'; return; }
+  if (!/^[a-zA-Z0-9_]{1,20}$/.test(name)) { lErr.textContent='Letters, numbers, _ only.'; return; }
+  lErr.textContent = '';
+  joinBtn.disabled = true;
+  connect(name);
+});
+
+// ── WebSocket (Django Channels) ────────────────────────────────────────────
+function connect(username) {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/chat/${username}/`);
+
+  ws.onopen = () => {
+    me = username;
+    loginScreen.classList.add('out');
+    setTimeout(() => loginScreen.style.display='none', 400);
+    app.classList.add('on');
+    hdrUser.textContent = username;
+    msgIn.disabled  = false;
+    sendBtn.disabled = false;
+    msgIn.focus();
+    disco.classList.remove('show');
+    setStatus(true);
+  };
+
+  ws.onmessage = e => {
+    const data = JSON.parse(e.data);
+    if (data.type === 'error')   { lErr.textContent = data.message; joinBtn.disabled=false; ws.close(); return; }
+    if (data.type === 'history') { renderMsg(data, true); }
+    if (data.type === 'message') { renderMsg(data, false); }
+    if (data.type === 'system')  { renderSys(data); updateOnline(data.online); }
+  };
+
+  ws.onclose = () => {
+    setStatus(false);
+    msgIn.disabled = true; sendBtn.disabled = true;
+    if (me) { disco.classList.add('show'); setTimeout(() => connect(me), 3000); }
+  };
+
+  ws.onerror = () => ws.close();
+}
+
+function setStatus(ok) {
+  liveDot.style.background  = ok ? '#4ade80' : '#f87171';
+  liveDot.style.boxShadow   = ok ? '0 0 6px #4ade80' : '0 0 6px #f87171';
+  liveTxt.textContent       = ok ? 'LIVE' : 'OFFLINE';
+}
+
+// ── Send ──────────────────────────────────────────────────────────────────
+msgIn.addEventListener('keydown', e => { if(e.key==='Enter') doSend(); });
+sendBtn.addEventListener('click', doSend);
+function doSend() {
+  const txt = msgIn.value.trim();
+  if (!txt || !ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ content: txt }));
+  msgIn.value = '';
+  msgIn.focus();
+}
+
+// ── Render ────────────────────────────────────────────────────────────────
+function renderSys(data) {
+  const d = document.createElement('div');
+  d.className = 'msg-sys';
+  d.textContent = `— ${data.message} —`;
+  msgBox.appendChild(d);
+  scroll();
+}
+
+function renderMsg(data, isHistory) {
+  const isMe = data.username === me;
+  const row  = document.createElement('div');
+  row.className = `msg-row ${isMe ? 'me' : 'them'}`;
+  if (isHistory) row.style.animation = 'none';
+
+  const meta = document.createElement('div');
+  meta.className = 'msg-meta';
+  const who  = document.createElement('span');
+  who.className = 'who';
+  who.textContent = isMe ? 'you' : data.username;
+  meta.appendChild(who);
+  meta.append(` · ${data.timestamp}`);
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.textContent = data.content;
+
+  row.appendChild(meta);
+  row.appendChild(bubble);
+  msgBox.appendChild(row);
+  scroll();
+}
+
+function updateOnline(users) {
+  userList.innerHTML = '';
+  users.forEach(u => {
+    const li   = document.createElement('li');
+    li.className = 'user-item';
+    const dot  = document.createElement('span'); dot.className = 'u-dot';
+    const name = document.createElement('span');
+    name.className = `u-name ${u === me ? 'me' : ''}`;
+    name.textContent = u === me ? u + ' (you)' : u;
+    li.appendChild(dot); li.appendChild(name);
+    userList.appendChild(li);
+  });
+}
+
+function scroll() { msgBox.scrollTop = msgBox.scrollHeight; }
+</script>
+</body>
+</html>
